@@ -28,7 +28,7 @@ Résultat : TXID demandé, `true`, `277023400` sompis. Il s’agit d’une réc
 npm test
 ```
 
-- [x] Réinstallation depuis le lockfile avec `npm ci --offline --ignore-scripts --no-fund --no-audit` puis trois tests d’intégration réussis. Un amont HTTPS injecté a reçu son seul Bearer technique et sa query configurée, puis son JSON a été restitué. Le jeton ne figure pas dans la réponse de suivi.
+- [x] Depuis un clone propre du commit `8202d63`, sous Node 24.14.0, `npm ci --offline --no-audit --no-fund` puis `npm test` ont validé le typage strict, la compilation de la console et les quatre tests. Le test de compatibilité vérifie que l’acheteur retrouve le journal TN10 après le renommage. Un amont HTTPS injecté a reçu son seul Bearer technique et sa query configurée, puis son JSON a été restitué. Le jeton ne figure pas dans la réponse de suivi.
 - [x] Création d’une route, accès abonné direct, devis 402 conforme au décodeur du SDK. Adresse manquante et prix trop précis rejetés.
 - [x] Transaction v0 signée, masse contextuelle calculée, signature de requête vérifiée par le SDK et paiement accepté par la **chaîne simulée**. Deux requêtes concurrentes avec une même preuve donnent une seule exécution amont.
 - [x] Rejeu sur une autre route refusé. Une fois le serveur arrêté et relancé sur la même origine et les mêmes bases, la preuve initiale restitue la réponse sans deuxième GET.
@@ -37,6 +37,8 @@ npm test
 - [x] Dans le navigateur : exemple à 0,20 TKAS fictif, devis de 20 000 000 sompis, réponse « Newsletter, 6,00 € », journal « livré · 200 ». TXID **simulé** `5a9028ec1d1823bbe872be0b920aba409a6e3967d7cf192e6967ca3a994bf0c1`, sortie 0.
 - [x] Depuis un processus agent distinct, `npm run agent -- --donnees` a acheté le rapport. TXID **simulé** `a517874b3a0b46aa65ae166d17e702029f715ba56c801d54b69952fff740876e`. Avec la contrainte d’au moins 40 acquisitions, la décision devient « Recherche, 576 €/48 = 12 € par acquisition ».
 - [ ] Première transaction du connecteur acceptée sur le réseau public TN10. Le faucet indiqué par k402 a renvoyé HTTP 403 à `curl -fsSL --max-time 12 https://faucet-tn10.kaspanet.io/`. Aucun portefeuille de test financé n’a été fourni pour cet essai. Un TXID de simulation ne permet pas de cocher cette case. [Procédure d’approvisionnement](https://www.kaspa-402.org/get-started)
+
+Après redémarrage avec `npm start`, le navigateur affiche **KaspaConnector** dans le titre et l’en-tête. Le bouton **Remplir avec l’exemple** renseigne la route, le tarif de 0,20 TKAS et l’adresse de simulation.
 
 ## Passation
 
