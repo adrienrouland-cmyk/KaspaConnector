@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#09090b" />
+    <title>Comptoir · Console marchande</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="#route" class="brand"
+          ><span class="mark" aria-hidden="true">C</span>Comptoir</a
+        >
+        <span class="header-caption">Console marchande</span>
+        <span class="mode" id="mode" role="status">Connexion…</span>
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <div class="signal signal-left" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </div>
+        <div class="signal signal-right" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </div>
+        <div class="hero-copy">
+          <span class="protocol">Kaspa / x402</span>
+          <h1>Votre API,<br />payée à l’appel.</h1>
+          <p>
+            Branchez votre route, fixez son tarif en Kaspa<br class="wide" />
+            et ouvrez-en l’accès aux agents.
+          </p>
+        </div>
+      </div>
+      <div class="wrap workspace">
+        <nav class="steps" aria-label="Parcours marchand">
+          <a href="#route" aria-current="step"
+            ><span class="step-index">01</span><strong>Route marchande</strong
+            ><span class="step-note" id="route-count"
+              >Configurer le service</span
+            ></a
+          >
+          <a href="#agent"
+            ><span class="step-index">02</span><strong>Accès agent</strong
+            ><span class="step-note">Consulter le devis x402</span></a
+          >
+          <a href="#journal"
+            ><span class="step-index">03</span
+            ><strong>Journal des appels</strong
+            ><span class="step-note" id="sales-count"
+              >Suivre les livraisons</span
+            ></a
+          >
+        </nav>
+        <section id="route" class="pane">
+          <div class="aside">
+            <h2>Brancher une route</h2>
+            <p>
+              Vos abonnés gardent leur accès habituel. Les agents passent par
+              une URL dédiée.
+            </p>
+            <button type="button" class="secondary" id="example" disabled>
+              Remplir avec l’exemple
+            </button>
+          </div>
+          <form id="form" class="form-grid">
+            <label
+              >Nom du service<input
+                name="name"
+                maxlength="80"
+                required
+                placeholder="Rapport d’acquisition"
+            /></label>
+            <label
+              >Tarif par appel <span class="unit">TKAS</span
+              ><input
+                name="price"
+                inputmode="decimal"
+                required
+                placeholder="0,20"
+            /></label>
+            <label class="full"
+              >URL amont <span class="unit">GET · JSON</span
+              ><input
+                name="upstream"
+                type="url"
+                required
+                placeholder="https://api.exemple.fr/rapport"
+            /></label>
+            <label class="full"
+              >Adresse de réception<input
+                name="payTo"
+                spellcheck="false"
+                required
+                placeholder="kaspatest:…"
+            /></label>
+            <details class="full">
+              <summary>Authentification de l’API amont</summary>
+              <label
+                >Variable du Bearer<input
+                  name="credential"
+                  spellcheck="false"
+                  placeholder="MARCHAND_BEARER_RAPPORT"
+              /></label>
+            </details>
+            <div class="full actions">
+              <button type="submit">
+                Créer l’URL agent <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </form>
+        </section>
+        <section id="agent" class="pane" hidden>
+          <div class="aside">
+            <h2>Accès agent</h2>
+            <p>
+              Partagez l’URL du service. Un appel sans paiement renvoie son prix
+              et son adresse de règlement.
+            </p>
+          </div>
+          <div>
+            <p id="empty">
+              Créez une route pour obtenir son URL de paiement.
+              <a href="#route">Brancher une route</a>
+            </p>
+            <div id="access" hidden>
+              <label>Service<select id="routes"></select></label>
+              <div class="endpoint">
+                <code id="url"></code
+                ><button class="secondary" id="copy">Copier</button>
+              </div>
+              <dl>
+                <div>
+                  <dt>Prix par appel</dt>
+                  <dd id="amount"></dd>
+                </div>
+                <div>
+                  <dt>Versement direct à</dt>
+                  <dd class="mono" id="dest"></dd>
+                </div>
+              </dl>
+              <button class="secondary" id="quote">Lire le devis 402</button
+              ><output id="offer"></output>
+              <div id="mission">
+                <h3>Mission de l’agent</h3>
+                <p>
+                  Quelle campagne mérite la prochaine tranche de budget
+                  d’acquisition ?
+                </p>
+                <p class="technical">Plafond de service · 0,25 TKAS simulé</p>
+                <button id="buy">Acheter le rapport et décider</button>
+                <p id="answer" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="journal" class="pane journal" hidden>
+          <div class="sectiontop">
+            <h2>Journal des appels</h2>
+            <button class="secondary" id="refresh">Actualiser</button>
+          </div>
+          <p id="no-sales">Aucun appel payé pour le moment.</p>
+          <div class="scroll">
+            <table hidden id="table">
+              <thead>
+                <tr>
+                  <th>Service / heure</th>
+                  <th>Montant</th>
+                  <th>Livraison</th>
+                  <th>Transaction / sortie</th>
+                </tr>
+              </thead>
+              <tbody id="sales"></tbody>
+            </table>
+          </div>
+        </section>
+        <p id="feedback" role="status"></p>
+      </div>
+    </main>
+  </body>
+</html>
