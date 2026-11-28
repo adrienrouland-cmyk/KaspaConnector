@@ -1,3 +1,6 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { AcceptedTransactionEvidence } from "@kaspa-x402/core";
+import type { Chain, Coin, ChainTransaction } from "./contracts.ts";
 import { randomBytes } from "node:crypto";
 import {
   addressForScriptPublicKey,
@@ -8,12 +11,13 @@ const hash = () => randomBytes(32).toString("hex");
 
 // Remplace uniquement les lectures et écritures de chaîne. Le SDK conserve
 // son vérificateur cryptographique, sa réservation et son contrôle de finalité.
-export class SimulatedChain {
-  network = NETWORK;
-  constructor(db) {
+export class SimulatedChain implements Chain {
+  readonly db: DatabaseSync;
+  readonly network = NETWORK;
+  constructor(db: DatabaseSync) {
     this.db = db;
   }
-  fund(address) {
+  fund(address: string): Coin {
     const script = scriptPublicKeyForAddress(address, NETWORK);
     const id = hash(),
       amount = "100000000";
@@ -40,27 +44,36 @@ export class SimulatedChain {
       scriptPublicKey: script,
     };
   }
-  save(record) {
+  save(record: ChainTransaction) {
     this.db
       .prepare("INSERT INTO simTx VALUES(?,?)")
       .run(record.transaction_id, JSON.stringify(record));
   }
-  getTransaction(id) {
+  getTransaction(id: string): ChainTransaction | null {
     const row = this.db.prepare("SELECT record FROM simTx WHERE id=?").get(id);
-    return row ? JSON.parse(row.record) : null;
+    return row ? JSON.parse(String(row.record)) : null;
   }
-  getUtxosForAddress(address) {
+  getUtxosForAddress(address: string): Coin[] {
     return this.db
       .prepare("SELECT * FROM simCoins WHERE address=? AND spent=0")
       .all(address)
       .map((c) => ({
-        outpoint: { txid: c.txid, index: 0 },
-        amount: c.amount,
-        scriptPublicKey: c.script,
+        outpoint: { txid: String(c.txid), index: 0 },
+        amount: String(c.amount),
+        scriptPublicKey: String(c.script),
       }));
   }
-  submitTransaction(serialized) {
-    const tx = JSON.parse(serialized);
+  submitTransaction(serialized: string) {
+    const tx: {
+      id: string;
+      inputs: {
+        previousOutpoint: { transactionId: string; index: number };
+        signatureScript: string;
+        sequence: string;
+        sigOpCount: number;
+      }[];
+      outputs: { value: string; scriptPublicKey: string }[];
+    } = JSON.parse(serialized);
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const inputs = tx.inputs.map((i) => {
@@ -102,10 +115,10 @@ export class SimulatedChain {
       throw e;
     }
   }
-  waitForTransactionAccepted(tx) {
+  waitForTransactionAccepted(tx: { id: string }) {
     return this.getTransaction(tx.id);
   }
-  acceptedTransactionEvidence(id) {
+  acceptedTransactionEvidence(id: string): AcceptedTransactionEvidence {
     if (!this.getTransaction(id)?.is_accepted)
       throw Error("Transaction simulée absente");
     return {

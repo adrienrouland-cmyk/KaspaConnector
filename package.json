@@ -1,16 +1,22 @@
 {
-  "name": "connecteur-marchand-kaspa",
+  "name": "kaspaconnector",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "node server.mjs",
-    "tn10": "node server.mjs --tn10",
-    "test": "node --test tests/*.test.mjs",
-    "agent": "node agent-cli.mjs",
-    "agent:tn10": "node agent-tn10.mjs"
+    "start": "node server.ts",
+    "tn10": "node server.ts --tn10",
+    "test": "node --test tests/*.test.ts",
+    "agent": "node agent-cli.ts",
+    "agent:tn10": "node agent-tn10.ts",
+    "typecheck": "tsc --noEmit",
+    "build:web": "esbuild public/app.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
+    "build": "npm run typecheck && npm run build:web",
+    "prestart": "npm run build:web",
+    "pretn10": "npm run build:web",
+    "pretest": "npm run build"
   },
   "dependencies": {
     "@kaspa-x402/client": "1.0.1",
@@ -20,6 +26,8 @@
     "@noble/curves": "2.2.0"
   },
   "devDependencies": {
-    "esbuild": "0.25.12"
+    "@types/node": "24.19.4",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
   }
 }

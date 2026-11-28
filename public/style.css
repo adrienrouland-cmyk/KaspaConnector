@@ -526,6 +526,11 @@ td small {
   }
   .bar {
     height: 49px;
+    gap: 8px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 6px;
   }
   .mode {
     font-size: 10px;

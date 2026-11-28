@@ -1,20 +1,28 @@
+import type { StartOptions } from "../server.ts";
+import type { Chain } from "../contracts.ts";
+import { SimulatedChain } from "../simulator.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { start } from "../server.mjs";
-import { prepareDemo, decide } from "../agent.mjs";
+import { start } from "../server.ts";
+import { prepareDemo, decide } from "../agent.ts";
 import {
   decodePaymentRequiredHeader,
   decodePaymentResponseHeader,
 } from "@kaspa-x402/core";
 
+function fund(chain: Chain, address: string) {
+  assert.ok(chain instanceof SimulatedChain);
+  return chain.fund(address);
+}
+
 test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "connecteur-test-"));
   let count = 0,
     broken = false;
-  const options = {
+  const options: StartOptions = {
     folder,
     port: 0,
     fetchUpstream: (url, init) => {
@@ -29,7 +37,7 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
     await rm(folder, { recursive: true, force: true });
   });
   const state = async () => (await fetch(app.origin + "/api/state")).json();
-  const post = (path, data) =>
+  const post = (path: string, data: unknown) =>
     fetch(app.origin + path, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -59,13 +67,13 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   const quote = await fetch(route.url);
   assert.equal(quote.status, 402, await quote.clone().text());
   assert.equal(
-    decodePaymentRequiredHeader(quote.headers.get("payment-required"))
+    decodePaymentRequiredHeader(quote.headers.get("payment-required")!)
       .accepts[0].amount,
     "20000000",
   );
   assert.equal(count, 0);
   const payment = await prepareDemo(route.url, route.payTo, (a) =>
-    app.chain.fund(a),
+    fund(app.chain, a),
   );
   const call = (url = route.url) =>
     fetch(url, { headers: { ...payment.headers, connection: "close" } });
@@ -73,7 +81,7 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   assert.equal(buy.status, 200, await buy.clone().text());
   assert.deepEqual(await buy.json(), old);
   assert.equal(
-    decodePaymentResponseHeader(buy.headers.get("payment-response"))
+    decodePaymentResponseHeader(buy.headers.get("payment-response")!)
       .transaction,
     payment.txid,
   );
@@ -97,7 +105,7 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   assert.equal(mission.status, 200, await mission.clone().text());
   assert.equal((await mission.json()).campagne, "Newsletter");
   const simultaneous = await prepareDemo(route.url, route.payTo, (a) =>
-    app.chain.fund(a),
+    fund(app.chain, a),
   );
   const first = await Promise.all(
     [1, 2].map(() => fetch(route.url, { headers: simultaneous.headers })),
@@ -106,13 +114,13 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   assert.equal(count, 3);
   broken = true;
   const lost = await prepareDemo(route.url, route.payTo, (a) =>
-    app.chain.fund(a),
+    fund(app.chain, a),
   );
   for (let i = 0; i < 2; i++) {
     const response = await fetch(route.url, { headers: lost.headers });
     assert.equal(response.status, 502, await response.clone().text());
     assert.equal(
-      decodePaymentResponseHeader(response.headers.get("payment-response"))
+      decodePaymentResponseHeader(response.headers.get("payment-response")!)
         .transaction,
       lost.txid,
     );
@@ -120,7 +128,7 @@ test("Achat, concurrence, rejeu, panne amont et redémarrage", async (t) => {
   assert.equal(count, 4);
   assert.equal((await state()).sales[0].status, "échec amont");
   const blocked = await prepareDemo(route.url, route.payTo, (a) =>
-    app.chain.fund(a),
+    fund(app.chain, a),
   );
   const getTx = app.chain.getTransaction;
   app.chain.getTransaction = () => {
@@ -175,7 +183,7 @@ test("Route HTTPS d'un éditeur avec son accès technique", async (t) => {
   assert.equal(save.status, 201);
   const route = await save.json();
   const paid = await prepareDemo(route.url, route.payTo, (a) =>
-    app.chain.fund(a),
+    fund(app.chain, a),
   );
   assert.equal(deliveries, 0);
   const response = await fetch(route.url, {

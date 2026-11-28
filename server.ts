@@ -1,26 +1,49 @@
+import type {
+  Route,
+  Mode,
+  Chain,
+  AgentRoute,
+  ConsoleState,
+  Sale,
+  CampaignReport,
+} from "./contracts.ts";
+import type { AddressInfo } from "node:net";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type {
+  HandlerContext,
+  ProtectedHandlerResult,
+} from "@kaspa-x402/server";
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
-import { openStorage } from "./storage.mjs";
-import { SimulatedChain, NETWORK } from "./simulator.mjs";
+import { openStorage } from "./storage.ts";
+import { SimulatedChain, NETWORK } from "./simulator.ts";
 import {
   addressForScriptPublicKey,
   KaspaRestClient,
   scriptPublicKeyForAddress,
 } from "./vendor/reference.mjs";
-import { paymentServer } from "./payments.mjs";
-import { runDemo } from "./agent.mjs";
+import { paymentServer } from "./payments.ts";
+import { runDemo } from "./agent.ts";
+
+export interface StartOptions {
+  mode?: Mode;
+  port?: number;
+  folder?: string;
+  chainOverride?: Chain;
+  fetchUpstream?: (url: string, init: RequestInit) => Promise<Response>;
+}
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const examplePath = "/exemple/campagnes";
-const pagetypes = {
+const pagetypes: Record<string, [string, string]> = {
   "/": ["index.html", "text/html"],
   "/app.js": ["app.js", "text/javascript"],
   "/style.css": ["style.css", "text/css"],
 };
-const exampleReport = {
+const exampleReport: CampaignReport = {
   periode: "Octobre · échantillon fictif",
   devise: "EUR",
   campagnes: [
@@ -29,9 +52,9 @@ const exampleReport = {
     { nom: "Réseaux sociaux", depenseCentimes: 45000, acquisitions: 25 },
   ],
 };
-const fail = (message, status = 400) =>
+const fail = (message: string, status = 400) =>
   Object.assign(new Error(message), { status });
-export function parsePrice(value) {
+export function parsePrice(value: unknown) {
   if (
     typeof value !== "string" ||
     !/^(0|[1-9]\d{0,10})(\.\d{1,8})?$/.test(value)
@@ -43,7 +66,7 @@ export function parsePrice(value) {
     throw fail("Tarif hors limites.");
   return amount.toString();
 }
-async function readLimited(stream, limit) {
+async function readLimited(stream: AsyncIterable<Uint8Array>, limit: number) {
   const chunks = [];
   let size = 0;
   for await (const part of stream) {
@@ -53,7 +76,7 @@ async function readLimited(stream, limit) {
   }
   return Buffer.concat(chunks).toString("utf8");
 }
-async function body(req) {
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     throw fail("Envoyer du JSON.", 415);
   const s = await readLimited(req, 8192);
@@ -65,14 +88,19 @@ async function body(req) {
     throw fail("Objet JSON attendu.");
   }
 }
-function json(res, status, data, headers = {}) {
+function json(
+  res: ServerResponse,
+  status: number,
+  data: unknown,
+  headers: Record<string, string> = {},
+) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     ...headers,
   });
   res.end(JSON.stringify(data));
 }
-function validateRoute(data, origin) {
+function validateRoute(data: Record<string, unknown>, origin: string): Route {
   if (
     typeof data.name !== "string" ||
     !data.name.trim() ||
@@ -81,6 +109,7 @@ function validateRoute(data, origin) {
     throw fail("Nom de route requis (80 caractères maximum).");
   let upstream;
   try {
+    if (typeof data.upstream !== "string") throw Error();
     upstream = new URL(data.upstream);
   } catch {
     throw fail("URL amont invalide.");
@@ -103,6 +132,7 @@ function validateRoute(data, origin) {
       !process.env[credential])
   )
     throw fail("Variable MARCHAND_BEARER_* absente ou invalide.");
+  if (typeof data.payTo !== "string") throw fail("Adresse kaspatest requise.");
   try {
     scriptPublicKeyForAddress(data.payTo, NETWORK);
   } catch {
@@ -126,7 +156,7 @@ export async function start({
   folder = join(ROOT, "data", mode),
   chainOverride,
   fetchUpstream = fetch,
-} = {}) {
+}: StartOptions = {}) {
   if (!["tn10", "simulation"].includes(mode)) throw Error("Mode inconnu");
   const storage = openStorage(folder);
   const { db } = storage;
@@ -138,25 +168,34 @@ export async function start({
           timeoutMs: 5000,
           acceptanceTimeoutMs: 15000,
         }));
-  const servers = new Map();
-  let origin;
-  const getRoute = (id) =>
-    db.prepare("SELECT * FROM routes WHERE id=?").get(id);
-  const viewRoute = (r) => ({ ...r, url: origin + "/r/" + r.id });
-  const sales = () =>
-    db
+  const servers = new Map<string, ReturnType<typeof paymentServer>>();
+  let origin: string;
+  const getRoute = (id: string) =>
+    db.prepare("SELECT * FROM routes WHERE id=?").get(id) as Route | undefined;
+  const viewRoute = (r: Route): AgentRoute => ({
+    ...r,
+    url: origin + "/r/" + r.id,
+  });
+  const sales = (): Sale[] => {
+    const rows = db
       .prepare(
         "SELECT s.txid,s.routeId,r.name,s.amount,s.payTo,s.outputIndex,s.identifier,s.created,s.status,s.upstreamStatus FROM sales s JOIN routes r ON r.id=s.routeId ORDER BY s.rowid DESC LIMIT 100",
       )
-      .all()
-      .map((s) => ({ ...s, mode }));
-  async function deliver(route, ctx) {
+      .all() as Omit<Sale, "mode">[];
+    return rows.map((row) => ({ ...row, mode }));
+  };
+  async function deliver(
+    route: Route,
+    ctx: HandlerContext,
+  ): Promise<ProtectedHandlerResult> {
+    if (ctx.payment.scheme !== "exact") throw Error("Paiement exact attendu.");
     const { transactionId: txid, paymentOutputIndex } = ctx.payment;
     const previous = db
       .prepare("SELECT result FROM sales WHERE txid=?")
       .get(txid);
     if (previous) {
-      if (previous.result) return JSON.parse(previous.result);
+      if (typeof previous.result === "string")
+        return JSON.parse(previous.result);
       throw Error("Livraison déjà engagée.");
     }
     db.prepare("INSERT INTO sales VALUES (?,?,?,?,?,?,?,?,?,?)").run(
@@ -185,11 +224,14 @@ export async function start({
           : { accept: "application/json" },
         redirect: "error",
         signal: AbortSignal.any(
-          [AbortSignal.timeout(4000), ctx.request.signal].filter(Boolean),
+          [AbortSignal.timeout(4000), ctx.request.signal].filter(
+            (signal): signal is AbortSignal => signal !== undefined,
+          ),
         ),
       });
       upstreamStatus = response.status;
       if (
+        !response.body ||
         !response.ok ||
         !/[/+]json(?:;|$)/i.test(response.headers.get("content-type") ?? "")
       ) {
@@ -234,7 +276,7 @@ export async function start({
           (req.headers.origin && req.headers.origin !== origin)
         )
           throw fail("Origine locale incorrecte.", 403);
-        const path = req.url;
+        const path = req.url ?? "";
         if (req.method === "GET" && Object.hasOwn(pagetypes, path)) {
           const [file, mime] = pagetypes[path];
           const bytes = await readFile(join(ROOT, "public", file));
@@ -248,7 +290,7 @@ export async function start({
         if (req.method === "GET" && path === examplePath) {
           if (
             !["Bearer abonne-demo", "Bearer connecteur-demo"].includes(
-              req.headers.authorization,
+              req.headers.authorization ?? "",
             )
           )
             throw fail("Accès abonné requis.", 401);
@@ -266,12 +308,13 @@ export async function start({
                     NETWORK,
                   )
                 : null,
-            routes: db
-              .prepare("SELECT * FROM routes ORDER BY rowid DESC")
-              .all()
-              .map(viewRoute),
+            routes: (
+              db
+                .prepare("SELECT * FROM routes ORDER BY rowid DESC")
+                .all() as Route[]
+            ).map(viewRoute),
             sales: sales(),
-          });
+          } satisfies ConsoleState);
         if (req.method === "POST" && path === "/api/routes") {
           const route = validateRoute(await body(req), origin);
           db.prepare("INSERT INTO routes VALUES(?,?,?,?,?,?)").run(
@@ -290,6 +333,8 @@ export async function start({
           mode === "simulation"
         ) {
           const { address } = await body(req);
+          if (typeof address !== "string" || !(chain instanceof SimulatedChain))
+            throw fail("Adresse ou mode invalide.");
           try {
             scriptPublicKeyForAddress(address, NETWORK);
           } catch {
@@ -302,6 +347,7 @@ export async function start({
           path === "/api/mission" &&
           mode === "simulation"
         ) {
+          if (!(chain instanceof SimulatedChain)) throw fail("Mode invalide.");
           const input = await body(req);
           const route = typeof input.id === "string" && getRoute(input.id);
           if (!route) throw fail("Choisir une route.", 404);
@@ -312,7 +358,7 @@ export async function start({
               await runDemo(viewRoute(route), (address) => chain.fund(address)),
             );
           } catch (e) {
-            throw fail(e.message, 422);
+            throw fail(e instanceof Error ? e.message : String(e), 422);
           }
         }
         const match = /^\/r\/([a-f0-9]{18})$/.exec(path);
@@ -322,52 +368,58 @@ export async function start({
           if (!servers.has(route.id))
             servers.set(route.id, paymentServer(route, storage, chain));
           const url = viewRoute(route).url;
-          const response = await servers
-            .get(route.id)
-            .handlePaidRequest(
-              {
-                routeAccess: "public",
-                admissionKey: createHash("sha256")
-                  .update(req.socket.remoteAddress)
-                  .digest("hex"),
-                method: "GET",
+          const response = await servers.get(route.id)!.handlePaidRequest(
+            {
+              routeAccess: "public",
+              admissionKey: createHash("sha256")
+                .update(req.socket.remoteAddress ?? "loopback")
+                .digest("hex"),
+              method: "GET",
+              url,
+              resource: {
                 url,
-                resource: {
-                  url,
-                  description: route.name,
-                  mimeType: "application/json",
-                },
-                headers: req.headers,
-                paymentScheme: "exact",
+                description: route.name,
+                mimeType: "application/json",
               },
-              (ctx) => deliver(route, ctx),
-            );
+              headers: Object.fromEntries(
+                Object.entries(req.headers).filter(
+                  (h): h is [string, string] => typeof h[1] === "string",
+                ),
+              ),
+              paymentScheme: "exact",
+            },
+            (ctx) => deliver(route, ctx),
+          );
           return json(res, response.status, response.body, response.headers);
         }
         throw fail("Route ou méthode inconnue.", 404);
       } catch (e) {
-        if (!res.headersSent)
-          json(res, e.status ?? 500, {
-            error: e.status ? e.message : "Erreur interne.",
+        if (!res.headersSent) {
+          const known =
+            e instanceof Error && "status" in e && typeof e.status === "number";
+          json(res, known ? Number(e.status) : 500, {
+            error: known ? e.message : "Erreur interne.",
           });
-        else res.end();
+        } else res.end();
       }
     },
   );
   try {
-    await new Promise((ok, no) =>
+    await new Promise<void>((ok, no) =>
       server.once("error", no).listen(port, "127.0.0.1", ok),
     );
   } catch (e) {
     storage.close();
     throw e;
   }
-  origin = "http://127.0.0.1:" + server.address().port;
+  origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
   return {
     origin,
     chain,
     close: async () => {
-      await new Promise((ok) => server.close(ok));
+      await new Promise<void>((ok, no) =>
+        server.close((error) => (error ? no(error) : ok())),
+      );
       storage.close();
     },
   };
@@ -383,7 +435,7 @@ if (
     port: process.env.PORT ? Number(process.env.PORT) : undefined,
   });
   console.log(
-    `Connecteur marchand · ${mode === "simulation" ? "SIMULATION locale" : "TESTNET-10"} · ${app.origin}`,
+    `KaspaConnector · ${mode === "simulation" ? "SIMULATION locale" : "TESTNET-10"} · ${app.origin}`,
   );
   process.once("SIGTERM", () => app.close());
   process.once("SIGINT", () => app.close());

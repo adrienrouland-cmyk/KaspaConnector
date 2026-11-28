@@ -1,6 +1,8 @@
-# Comptoir · connecteur marchand Kaspa
+# KaspaConnector · connecteur marchand Kaspa
 
 Un éditeur configure une route GET JSON, son tarif et son adresse de réception. Un agent obtient une URL x402. Dans la console, le marchand retrouve la route appelée, le montant en TKAS, le TXID, la sortie et le résultat de livraison.
+
+Le serveur, les clients agents, la console et les tests sont écrits en TypeScript. Node 24 exécute les sources du serveur. Le démarrage compile le client navigateur avec esbuild. `npm run build` vérifie les types en mode strict et produit le JavaScript de la console.
 
 ## Essai local en deux minutes
 
@@ -48,13 +50,13 @@ export KASPA_TEST_KEY_FILE="/chemin/prive/payeur-tn10.hex"
 npm run agent:tn10 -- "http://127.0.0.1:4311/r/IDENTIFIANT" "kaspatest:ADRESSE_DU_MARCHAND" mission-001
 ```
 
-Remplacer les deux paramètres d’exemple par la route et l’adresse choisies. Vérifier la destination avant de lancer la commande. Relancer **exactement la même mission** en cas de coupure. Un journal privé, dans `~/.local/state/comptoir-tn10/`, réserve l’entrée et conserve le justificatif avant le premier envoi. Une mission non rapprochée bloque les nouveaux achats de ce payeur. Le client contrôle le reçu puis relit la sortie 0 sur l’indexeur TN10. En cas de divergence ou de rejet prolongé, inspecter le TXID avant toute nouvelle dépense. Le client et le serveur dépendent ici de la même autorité REST.
+Remplacer les deux paramètres d’exemple par la route et l’adresse choisies. Vérifier la destination avant de lancer la commande. Relancer **exactement la même mission** en cas de coupure. Un journal privé, dans `~/.local/state/kaspaconnector-tn10/`, réserve l’entrée et conserve le justificatif avant le premier envoi. Si un journal existe sous l’ancien nom, l’acheteur le réutilise à son emplacement d’origine. Une mission non rapprochée bloque les nouveaux achats de ce payeur. Le client contrôle le reçu puis relit la sortie 0 sur l’indexeur TN10. En cas de divergence ou de rejet prolongé, inspecter le TXID avant toute nouvelle dépense. Le client et le serveur dépendent ici de la même autorité REST.
 
 ## Périmètre livré
 
 Console mono-éditeur sur boucle locale. Une configuration crée une URL immuable. Le proxy prend en charge GET, une URL amont fixe et des réponses JSON de 100 000 octets maximum. Le journal affiche les 100 derniers appels. Les fonds vont à l’adresse choisie par l’éditeur. La conversion en fiat reste une perspective. Le déploiement public et le référencement dans l’annuaire demanderaient notamment une origine HTTPS stable et une administration distincte de la route publique.
 
-Le SDK officiel 1.0.1 assure le profil exact standard-native. Le projet réutilise aussi, sous licence MIT, le registre et les adaptateurs REST de cette version. Le code propre à Comptoir configure l’amont, injecte le Bearer, livre le JSON et suit le résultat marchand. [Guide d’intégration](https://kaspa-x402.org/docs/integration/) · [Origine des composants privés](vendor/ORIGINE.md) · [Annuaire](https://www.kaspa-402.org/list)
+Le SDK officiel 1.0.1 assure le profil exact standard-native. Le projet réutilise aussi, sous licence MIT, le registre et les adaptateurs REST de cette version. Le code propre à KaspaConnector configure l’amont, injecte le Bearer, livre le JSON et suit le résultat marchand. [Guide d’intégration](https://kaspa-x402.org/docs/integration/) · [Origine des composants privés](vendor/ORIGINE.md) · [Annuaire](https://www.kaspa-402.org/list)
 
 [Plan de cinq heures](PLAN.md) · [Produit](PRODUIT.md) · [Contrats HTTP](API_CONTRACTS.md) · [Vérifications et passation](DEMARRAGE.md)
 

@@ -1,21 +1,36 @@
-const el = (id) => document.getElementById(id);
-const f = el("form");
-let state;
+import type { ConsoleState, AgentRoute } from "../contracts.ts";
+function el<T extends HTMLElement = HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw Error("Élément HTML absent : " + id);
+  return element as T;
+}
+const button = (id: string) => el<HTMLButtonElement>(id);
+const f = el<HTMLFormElement>("form");
+const selectRoute = el<HTMLSelectElement>("routes");
+function field(name: string) {
+  const input = f.elements.namedItem(name);
+  if (!(input instanceof HTMLInputElement))
+    throw Error("Champ absent : " + name);
+  return input;
+}
+let state: ConsoleState;
 const panels = ["route", "agent", "journal"];
-const navigation = document.querySelector(".steps");
+const navigation = document.querySelector<HTMLElement>(".steps")!;
 
 function showPanel() {
   const requested = location.hash.slice(1);
   const current = panels.includes(requested) ? requested : "route";
   for (const id of panels) {
     el(id).hidden = id !== current;
-    const link = navigation.querySelector(`a[href="#${id}"]`);
+    const link = navigation.querySelector<HTMLAnchorElement>(
+      `a[href="#${id}"]`,
+    )!;
     if (id === current) link.setAttribute("aria-current", "step");
     else link.removeAttribute("aria-current");
   }
 }
 
-function navigate(id) {
+function navigate(id: string) {
   if (location.hash !== "#" + id) history.pushState(null, "", "#" + id);
   showPanel();
   if (navigation.getBoundingClientRect().bottom < 0)
@@ -23,7 +38,9 @@ function navigate(id) {
 }
 
 document.addEventListener("click", (event) => {
-  const link = event.target.closest("a[href^='#']");
+  const link =
+    event.target instanceof Element &&
+    event.target.closest<HTMLAnchorElement>("a[href^='#']");
   if (
     !link ||
     event.button !== 0 ||
@@ -39,19 +56,21 @@ document.addEventListener("click", (event) => {
   el("feedback").textContent = "";
   navigate(id);
   if (!navigation.contains(link))
-    navigation.querySelector("[aria-current]").focus({ preventScroll: true });
+    navigation
+      .querySelector<HTMLAnchorElement>("[aria-current]")
+      ?.focus({ preventScroll: true });
 });
 window.addEventListener("popstate", showPanel);
 window.addEventListener("hashchange", showPanel);
 showPanel();
 
-const tk = (s) => {
+const tk = (s: string) => {
   const padded = s.padStart(9, "0");
   const fraction = padded.slice(-8).replace(/0+$/, "");
   return padded.slice(0, -8) + (fraction ? "," + fraction : "") + " TKAS";
 };
-const active = () => state.routes.find((r) => r.id === el("routes").value);
-async function api(path, data) {
+const active = () => state.routes.find((r) => r.id === selectRoute.value);
+async function api<T>(path: string, data?: object): Promise<T> {
   const res = await fetch(
     path,
     data
@@ -66,7 +85,11 @@ async function api(path, data) {
   if (!res.ok) throw Error(result.error || "Service indisponible.");
   return result;
 }
-function entry(tag, text, cls) {
+function entry<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text: string,
+  cls?: string,
+) {
   const node = document.createElement(tag);
   node.textContent = text;
   if (cls) node.className = cls;
@@ -84,13 +107,13 @@ function renderRoute() {
   el("dest").textContent = route.payTo;
   el("mission").hidden = state.mode !== "simulation";
 }
-async function refresh(selected) {
-  const previous = el("routes").value;
-  state = await api("/api/state");
+async function refresh(selected?: string) {
+  const previous = selectRoute.value;
+  state = await api<ConsoleState>("/api/state");
   el("mode").textContent =
     state.mode === "simulation" ? "Simulation locale" : "Réseau · Testnet-10";
   el("mode").dataset.ready = "true";
-  el("example").disabled = false;
+  button("example").disabled = false;
   const routes = state.routes.length;
   const sales = state.sales.length;
   el("route-count").textContent =
@@ -105,7 +128,7 @@ async function refresh(selected) {
       : sales === 1
         ? "1 appel enregistré"
         : sales + " appels enregistrés";
-  const select = el("routes");
+  const select = selectRoute;
   select.replaceChildren(...state.routes.map((r) => new Option(r.name, r.id)));
   if (selected || previous) select.value = selected || previous;
   if (!select.value && state.routes.length) select.selectedIndex = 0;
@@ -145,54 +168,64 @@ async function refresh(selected) {
   el("table").hidden = !state.sales.length;
   el("no-sales").hidden = !!state.sales.length;
 }
-async function action(btn, output, fn) {
+async function action(
+  btn: HTMLButtonElement,
+  output: HTMLElement,
+  fn: () => Promise<void>,
+) {
   btn.disabled = true;
   output.textContent = "";
   output.classList.remove("error");
   try {
     await fn();
   } catch (e) {
-    output.textContent = e.message;
+    output.textContent = e instanceof Error ? e.message : String(e);
     output.classList.add("error");
   } finally {
     btn.disabled = false;
   }
 }
-el("example").onclick = () => {
-  f.elements.name.value = "Rapport acquisition";
-  f.elements.upstream.value = state.example;
-  f.elements.price.value = "0,20";
-  f.elements.payTo.value = state.exampleAddress || "";
-  f.elements.credential.value = "";
-  if (!state.exampleAddress) f.elements.payTo.focus();
+button("example").onclick = () => {
+  field("name").value = "Rapport acquisition";
+  field("upstream").value = state.example;
+  field("price").value = "0,20";
+  field("payTo").value = state.exampleAddress || "";
+  field("credential").value = "";
+  if (!state.exampleAddress) field("payTo").focus();
 };
 f.onsubmit = (e) => {
   e.preventDefault();
-  action(e.submitter, el("feedback"), async () => {
-    const data = Object.fromEntries(new FormData(f));
-    data.price = data.price.trim().replace(",", ".");
-    const route = await api("/api/routes", data);
-    await refresh(route.id);
-    navigate("agent");
-    navigation.querySelector("[aria-current]").focus({ preventScroll: true });
-    el("feedback").textContent = "URL agent créée.";
-  });
+  action(
+    f.querySelector<HTMLButtonElement>("button[type=submit]")!,
+    el("feedback"),
+    async () => {
+      const data = Object.fromEntries(new FormData(f));
+      data.price = String(data.price).trim().replace(",", ".");
+      const route = await api<AgentRoute>("/api/routes", data);
+      await refresh(route.id);
+      navigate("agent");
+      navigation
+        .querySelector<HTMLAnchorElement>("[aria-current]")
+        ?.focus({ preventScroll: true });
+      el("feedback").textContent = "URL agent créée.";
+    },
+  );
 };
-el("routes").onchange = renderRoute;
-el("refresh").onclick = () =>
-  action(el("refresh"), el("feedback"), () => refresh());
-el("copy").onclick = () =>
-  action(el("copy"), el("offer"), async () => {
-    await navigator.clipboard.writeText(active().url);
+selectRoute.onchange = renderRoute;
+button("refresh").onclick = () =>
+  action(button("refresh"), el("feedback"), () => refresh());
+button("copy").onclick = () =>
+  action(button("copy"), el("offer"), async () => {
+    await navigator.clipboard.writeText(active()!.url);
     el("offer").textContent = "URL copiée.";
   });
-el("quote").onclick = () =>
-  action(el("quote"), el("offer"), async () => {
-    const r = await fetch(active().url);
+button("quote").onclick = () =>
+  action(button("quote"), el("offer"), async () => {
+    const r = await fetch(active()!.url);
     if (r.status !== 402) throw Error("Devis indisponible · HTTP " + r.status);
     const offer = JSON.parse(
       new TextDecoder().decode(
-        Uint8Array.from(atob(r.headers.get("payment-required")), (c) =>
+        Uint8Array.from(atob(r.headers.get("payment-required") ?? ""), (c) =>
           c.charCodeAt(0),
         ),
       ),
@@ -206,10 +239,13 @@ el("quote").onclick = () =>
       offer.amount +
       " sompis";
   });
-el("buy").onclick = () =>
-  action(el("buy"), el("answer"), async () => {
+button("buy").onclick = () =>
+  action(button("buy"), el("answer"), async () => {
     try {
-      const result = await api("/api/mission", { id: active().id });
+      const result = await api<{ decision: string; acquisitions: number }>(
+        "/api/mission",
+        { id: active()!.id },
+      );
       el("answer").textContent =
         result.decision +
         " " +

@@ -1,8 +1,11 @@
-import { buyDemoReport, decide } from "./agent.mjs";
+import type { ConsoleState } from "./contracts.ts";
+import { buyDemoReport, decide } from "./agent.ts";
 const base = new URL(process.env.CONNECTEUR_URL || "http://127.0.0.1:4310");
 if (base.hostname !== "127.0.0.1" || base.protocol !== "http:")
   throw Error("L’agent de démonstration cible le connecteur local.");
-const state = await (await fetch(new URL("/api/state", base))).json();
+const state: ConsoleState = await (
+  await fetch(new URL("/api/state", base))
+).json();
 if (state.mode !== "simulation")
   throw Error(
     "L’agent de démonstration utilise exclusivement des fonds simulés.",

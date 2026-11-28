@@ -1,6 +1,13 @@
+import type { Coin, Chain } from "./contracts.ts";
 // Client séparé du serveur marchand. Une mission persistée correspond à un achat.
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,10 +17,42 @@ import {
   KaspaRestClient,
   scriptPublicKeyForAddress,
 } from "./vendor/reference.mjs";
-import { NETWORK } from "./simulator.mjs";
-import { decide, payerAddress, preparePurchase } from "./agent.mjs";
+import { NETWORK } from "./simulator.ts";
+import { decide, payerAddress, preparePurchase } from "./agent.ts";
 
-export function selectCoin(coins, occupied, script, amount, fee) {
+type Order = {
+  url: string;
+  payTo: string;
+  txid: string;
+  amount: string;
+  proof: string;
+  result: string | null;
+};
+type LiveResult = {
+  mode: "tn10";
+  mission: string;
+  txid: string;
+  amount: string;
+  status: number;
+  rapport: unknown;
+  analyse?: string;
+} & Partial<ReturnType<typeof decide>>;
+
+export function walletFolder(stateRoot: string) {
+  const previousFolder = join(stateRoot, "comptoir-tn10");
+  // Un achat déjà signé doit toujours être repris avec son justificatif initial.
+  return existsSync(join(previousFolder, "achats.sqlite"))
+    ? previousFolder
+    : join(stateRoot, "kaspaconnector-tn10");
+}
+
+export function selectCoin(
+  coins: Coin[],
+  occupied: Set<string>,
+  script: string,
+  amount: string,
+  fee: bigint,
+) {
   const minimum = BigInt(amount) + fee + 25000000n;
   const candidates = coins.filter(
     (c) =>
@@ -36,7 +75,23 @@ export function selectCoin(coins, occupied, script, amount, fee) {
   return candidates[0];
 }
 
-export async function liveMission({ url, payTo, mission, key, folder, rest }) {
+export async function liveMission({
+  url,
+  payTo,
+  mission,
+  key,
+  folder,
+  rest,
+}: {
+  url: string;
+  payTo: string;
+  mission: string;
+  key: Uint8Array;
+  folder: string;
+  rest: Pick<Chain, "getTransaction" | "getUtxosForAddress"> & {
+    health(): unknown;
+  };
+}): Promise<LiveResult> {
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(mission))
     throw Error("Référence de mission invalide.");
   scriptPublicKeyForAddress(payTo, NETWORK);
@@ -50,7 +105,7 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
     db.exec("BEGIN IMMEDIATE");
     let order = db
       .prepare("SELECT * FROM achats WHERE payer=? AND mission=?")
-      .get(payer, mission);
+      .get(payer, mission) as Order | undefined;
     if (order && (order.url !== url || order.payTo !== payTo))
       throw Error("Cette mission est liée à une autre route ou adresse.");
     if (!order) {
@@ -66,9 +121,9 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
         db
           .prepare("SELECT coin FROM achats WHERE payer=?")
           .all(payer)
-          .map((r) => r.coin),
+          .map((r) => String(r.coin)),
       );
-      let selected;
+      let selected: Coin | undefined;
       const fee = 100000n;
       const purchase = await preparePurchase({
         url,
@@ -88,7 +143,13 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
           return selected;
         },
       });
-      order = { ...purchase, proof: purchase.headers["payment-signature"] };
+      if (!selected) throw Error("Entrée de financement absente.");
+      order = {
+        ...purchase,
+        payTo,
+        result: null,
+        proof: purchase.headers["payment-signature"],
+      };
       db.prepare("INSERT INTO achats VALUES(?,?,?,?,?,?,?,?,NULL)").run(
         payer,
         mission,
@@ -108,7 +169,7 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
       signal: AbortSignal.timeout(30000),
     });
     const header = response.headers.get("payment-response");
-    const receipt = header && decodePaymentResponseHeader(header);
+    const receipt = header ? decodePaymentResponseHeader(header) : undefined;
     if (
       !receipt?.success ||
       receipt.transaction !== order.txid ||
@@ -131,7 +192,7 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
         "Sortie non corroborée par l’indexeur TN10. Reprendre la même mission.",
       );
     const report = await response.json();
-    const result = {
+    const result: LiveResult = {
       mode: "tn10",
       mission,
       txid: order.txid,
@@ -143,7 +204,7 @@ export async function liveMission({ url, payTo, mission, key, folder, rest }) {
       try {
         Object.assign(result, decide(report));
       } catch (e) {
-        result.analyse = e.message;
+        result.analyse = e instanceof Error ? e.message : String(e);
       }
     }
     db.prepare("UPDATE achats SET result=? WHERE payer=? AND mission=?").run(
@@ -188,12 +249,13 @@ if (
   const raw = readFileSync(keyPath, "utf8").trim();
   if (!/^[0-9a-fA-F]{64}$/.test(raw))
     throw Error("Clé TN10 Schnorr de test requise dans le fichier.");
+  const folder = walletFolder(join(homedir(), ".local", "state"));
   const result = await liveMission({
     url,
     payTo,
     mission,
     key: Buffer.from(raw, "hex"),
-    folder: join(homedir(), ".local", "state", "comptoir-tn10"),
+    folder,
     rest: new KaspaRestClient("https://api-tn10.kaspa.org"),
   });
   console.log(JSON.stringify(result, null, 2));

@@ -1,3 +1,5 @@
+import type { Route, Chain } from "./contracts.ts";
+import type { openStorage } from "./storage.ts";
 import { DirectModeServer } from "@kaspa-x402/server";
 import {
   NativeAddressCodec,
@@ -6,9 +8,13 @@ import {
   VerifiedExactTransactionVerifier,
   VerifiedExactSettlementReconciler,
 } from "./vendor/reference.mjs";
-import { NETWORK } from "./simulator.mjs";
+import { NETWORK } from "./simulator.ts";
 
-export function paymentServer(route, storage, chain) {
+export function paymentServer(
+  route: Route,
+  storage: ReturnType<typeof openStorage>,
+  chain: Chain,
+) {
   const book = new ScriptAddressBook(NETWORK);
   return new DirectModeServer({
     network: NETWORK,

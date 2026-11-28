@@ -1,6 +1,6 @@
 # Parcours HTTP de la première version
 
-Node 24, SQLite local, deux modes isolés, interface HTML sans compilation. Le service écoute sur la boucle locale. L’API amont de démonstration exige un Bearer. Pour une route externe, le serveur lit le Bearer depuis une variable dédiée de l’environnement. Le navigateur reçoit uniquement son nom. GET vise une URL fixe, paramètres amont compris.
+Node 24, SQLite local, deux modes isolés, interface HTML avec client TypeScript compilé pour le navigateur. Le service écoute sur la boucle locale. L’API amont de démonstration exige un Bearer. Pour une route externe, le serveur lit le Bearer depuis une variable dédiée de l’environnement. Le navigateur reçoit uniquement son nom. GET vise une URL fixe, paramètres amont compris.
 
 | Appel | Effet |
 |---|---|

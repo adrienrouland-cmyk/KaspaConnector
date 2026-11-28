@@ -1,23 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
-import { start } from "../server.mjs";
-import { openStorage } from "../storage.mjs";
-import { SimulatedChain } from "../simulator.mjs";
-import { payerAddress } from "../agent.mjs";
-import { liveMission } from "../agent-tn10.mjs";
+import { start } from "../server.ts";
+import { openStorage } from "../storage.ts";
+import { SimulatedChain } from "../simulator.ts";
+import { payerAddress } from "../agent.ts";
+import { liveMission, walletFolder } from "../agent-tn10.ts";
+
+test("Le renommage conserve le journal des achats TN10 existants", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "kaspaconnector-state-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const previous = join(root, "comptoir-tn10");
+  await mkdir(previous);
+  assert.equal(walletFolder(root), join(root, "kaspaconnector-tn10"));
+  await writeFile(join(previous, "achats.sqlite"), "");
+  assert.equal(walletFolder(root), previous);
+});
 
 test("Acheteur TN10 sur chaîne injectée : refus, paiement incertain et reprise durable", async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), "comptoir-payer-"));
+  const folder = await mkdtemp(join(tmpdir(), "kaspaconnector-payer-"));
   const simulatedStore = openStorage(join(folder, "chaine-fictive"));
   const chain = new SimulatedChain(simulatedStore.db);
   const rest = {
     health: () => ({ ok: true }),
-    getUtxosForAddress: (a) => chain.getUtxosForAddress(a),
-    getTransaction: (id) => chain.getTransaction(id),
+    getUtxosForAddress: (a: string) => chain.getUtxosForAddress(a),
+    getTransaction: (id: string) => chain.getTransaction(id),
   };
   let calls = 0;
   const app = await start({
@@ -38,14 +48,14 @@ test("Acheteur TN10 sur chaîne injectée : refus, paiement incertain et repris
   const key = schnorr.utils.randomSecretKey(),
     payTo = payerAddress(schnorr.utils.randomSecretKey());
   chain.fund(payerAddress(key));
-  const post = (path, data) =>
+  const post = (path: string, data: unknown) =>
     fetch(app.origin + path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(data),
     });
   assert.equal((await post("/api/mission", {})).status, 404);
-  const create = async (price) =>
+  const create = async (price: string) =>
     (
       await post("/api/routes", {
         name: "Campagnes",
