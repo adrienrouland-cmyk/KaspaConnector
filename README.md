@@ -4,9 +4,11 @@ Un éditeur configure une route GET JSON, son tarif et son adresse de réception
 
 ## Essai local en deux minutes
 
-Depuis la racine du projet, avec Node 24 et npm :
+Avec Node 24 et npm, depuis un nouveau clone :
 
 ```sh
+git clone https://github.com/adrienrouland-cmyk/KaspaConnector.git
+cd KaspaConnector
 npm ci
 npm start
 ```
@@ -55,3 +57,5 @@ Console mono-éditeur sur boucle locale. Une configuration crée une URL immuabl
 Le SDK officiel 1.0.1 assure le profil exact standard-native. Le projet réutilise aussi, sous licence MIT, le registre et les adaptateurs REST de cette version. Le code propre à Comptoir configure l’amont, injecte le Bearer, livre le JSON et suit le résultat marchand. [Guide d’intégration](https://kaspa-x402.org/docs/integration/) · [Origine des composants privés](vendor/ORIGINE.md) · [Annuaire](https://www.kaspa-402.org/list)
 
 [Plan de cinq heures](PLAN.md) · [Produit](PRODUIT.md) · [Contrats HTTP](API_CONTRACTS.md) · [Vérifications et passation](DEMARRAGE.md)
+
+[Consignes de contribution](AGENTS.md) · [Repères Kaspa](KASPA.md) · [Parcours de démonstration](DEMO.md)
