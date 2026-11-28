@@ -1,0 +1,25 @@
+{
+  "name": "connecteur-marchand-kaspa",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "tn10": "node server.mjs --tn10",
+    "test": "node --test tests/*.test.mjs",
+    "agent": "node agent-cli.mjs",
+    "agent:tn10": "node agent-tn10.mjs"
+  },
+  "dependencies": {
+    "@kaspa-x402/client": "1.0.1",
+    "@kaspa-x402/core": "1.0.1",
+    "@kaspa-x402/covenant": "1.0.1",
+    "@kaspa-x402/server": "1.0.1",
+    "@noble/curves": "2.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
